@@ -42,9 +42,12 @@ SHA256SUMS.txt
 *.db-wal
 *.db-shm
 
-# Local planning material and agent tooling (never part of the product)
+# Local planning material, reviews and agent tooling (never part of the product)
 bauplan/
 docs/superpowers/
+docs/reviews/
+*.log
+demo-bookmarks.json
 .claude/
 .gstack/
 .claude-flow/
