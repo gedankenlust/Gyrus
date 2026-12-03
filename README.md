@@ -236,6 +236,8 @@ Use Gyrus's export tools before manually deleting these locations.
 
 ## Building from source
 
+The backend needs Python 3.11.5 or newer within 3.11.
+
 ```sh
 git clone https://github.com/gedankenlust/Gyrus.git
 cd Gyrus
@@ -264,8 +266,8 @@ inputs are in `backend/requirements-runtime.in`; both runtime and development
 installations use complete, hashed lock files. After dependency changes, run:
 
 ```sh
-uv pip compile backend/requirements-runtime.in --python-version 3.11 --universal --generate-hashes -o backend/requirements-runtime.lock
-uv pip compile backend/requirements.txt -c backend/requirements-runtime.lock --python-version 3.11 --universal --generate-hashes -o backend/requirements.lock
+uv pip compile backend/requirements-runtime.in --python-version 3.11.5 --universal --generate-hashes -o backend/requirements-runtime.lock
+uv pip compile backend/requirements.txt -c backend/requirements-runtime.lock --python-version 3.11.5 --universal --generate-hashes -o backend/requirements.lock
 ```
 
 Then rebuild the runtime. The build verifies its package manifest, input/lock
