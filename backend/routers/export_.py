@@ -1,6 +1,7 @@
 import base64
 import html as html_lib
 import re
+from datetime import datetime
 from io import BytesIO
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -156,3 +157,98 @@ def export_bookmarks(collection_id: str | None = None,
         query = query.filter(Bookmark.collection_id.in_(collection_scope(db, collection_id)))
     rows = query.order_by(Bookmark.created_at, Bookmark.id).offset(offset).limit(limit).all()
     return [enrich_bookmark_summary(row) for row in rows]
+
+
+@router.get("/ai", response_class=Response)
+def export_for_ai(collection_id: str | None = None, include_notes: bool = False,
+                  db: Session = Depends(get_db)):
+    """The library as one Markdown file for a language model to read.
+
+    Grouped by folder path, one compact block per bookmark: title, URL, tags,
+    date, the page's description and Gyrus's AI summary. The user's own notes
+    are private and only included on request, since this file is meant to be
+    handed to an AI service. Page text is left out: it would multiply the size
+    and outgrow a model's context long before the list does."""
+    from datetime import date
+    from sqlalchemy.orm import selectinload
+    from models.tag import BookmarkTag
+
+    collections = {c.id: c for c in db.query(Collection).all()}
+    query = db.query(Bookmark).options(
+        selectinload(Bookmark.bookmark_tags).selectinload(BookmarkTag.tag),
+        selectinload(Bookmark.bookmark_notes),
+    ).filter(Bookmark.deleted_at.is_(None))
+    if collection_id is not None:
+        query = query.filter(Bookmark.collection_id.in_(collection_scope(db, collection_id)))
+    bookmarks = query.order_by(Bookmark.created_at, Bookmark.id).all()
+
+    paths: dict[str | None, str] = {}
+
+    def folder_path(cid: str | None) -> str:
+        if cid not in paths:
+            parts, current, seen = [], cid, set()
+            while current in collections and current not in seen:
+                seen.add(current)
+                parts.insert(0, _one_line(collections[current].name) or "Untitled folder")
+                current = collections[current].parent_id
+            paths[cid] = " / ".join(parts) if parts else "Unsorted"
+        return paths[cid]
+
+    groups: dict[str, list[Bookmark]] = {}
+    for bm in bookmarks:
+        groups.setdefault(folder_path(bm.collection_id), []).append(bm)
+
+    fields = "title, URL, tags, the date it was saved, the page's description and an AI summary"
+    if include_notes:
+        fields += ", and the owner's notes"
+    scope = (f' from the folder "{folder_path(collection_id)}" and its subfolders'
+             if collection_id is not None else "")
+    lines = [
+        "# Gyrus bookmarks",
+        "",
+        f"{len(bookmarks)} bookmark{'' if len(bookmarks) == 1 else 's'}{scope}, exported from Gyrus on {date.today().isoformat()}.",
+        f"They are grouped by folder (subfolders are written as \"Parent / Child\"). "
+        f"Each bookmark is a level-3 heading followed by its {fields}, where available.",
+        "",
+    ]
+    for path in sorted(groups, key=lambda p: (p == "Unsorted", p.lower())):
+        items = groups[path]
+        lines += [f"## {path} ({len(items)})", ""]
+        for bm in items:
+            lines.append(f"### {_one_line(bm.title) or 'Untitled'}")
+            lines.append(bm.url)
+            details = []
+            tags = sorted(bt.tag.name for bt in bm.bookmark_tags)
+            if tags:
+                details.append("Tags: " + ", ".join(tags))
+            if bm.created_at:
+                details.append("Saved: " + bm.created_at.date().isoformat())
+            if details:
+                lines.append(" · ".join(details))
+            if bm.description and _one_line(bm.description):
+                lines.append("Description: " + _one_line(bm.description))
+            for note in _notes(bm.bookmark_notes, source="ai"):
+                lines.append("Summary: " + note)
+            if include_notes:
+                own = [_one_line(bm.notes)] if bm.notes and _one_line(bm.notes) else []
+                for note in own + _notes(bm.bookmark_notes, source="user"):
+                    lines.append("Note: " + note)
+            lines.append("")
+
+    return Response(
+        content="\n".join(lines).rstrip() + "\n",
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="gyrus-ai.md"'},
+    )
+
+
+def _one_line(text: str | None) -> str:
+    """Collapse whitespace, so a title or note cannot start a new heading or
+    block and break the file's structure."""
+    return " ".join((text or "").split())
+
+
+def _notes(notes, source: str) -> list[str]:
+    wanted = [n for n in notes if (n.source == "ai") == (source == "ai")]
+    wanted.sort(key=lambda n: (n.created_at is None, n.created_at or datetime.min))
+    return [line for line in (_one_line(n.content) for n in wanted) if line]

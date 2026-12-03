@@ -57,6 +57,14 @@ extension APIClient {
         return try await send(transfer(.get, "/api/export/html", query: query))
     }
 
+    /// One Markdown file for a language model: folders, tags, descriptions
+    /// and AI summaries, and the user's notes only when asked for.
+    func exportForAI(collectionId: String? = nil, includeNotes: Bool) async throws -> Data {
+        var query = collectionId.map { [URLQueryItem(name: "collection_id", value: $0)] } ?? []
+        if includeNotes { query.append(.init(name: "include_notes", value: "true")) }
+        return try await send(transfer(.get, "/api/export/ai", query: query))
+    }
+
     func browserSyncCode(collectionId: String, revoke: Bool) async throws -> String? {
         struct Pairing: Decodable { let code: String? }
         let result: Pairing = try await post(base.appending(path: "/api/browser-sync/pair"),
