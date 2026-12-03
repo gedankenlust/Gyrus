@@ -212,6 +212,67 @@ def test_compact_export_embeds_cached_icon_only_for_direct_links(migrated_client
     assert c.get('/api/export/html', params={'icon_only': True}).status_code == 422
 
 
+def test_ai_export_is_one_markdown_file_without_private_notes_by_default(migrated_client, migrated):
+    from models.bookmark import BookmarkNote
+    from models.tag import Tag, BookmarkTag
+
+    c = migrated_client
+    parent = c.post('/api/collections', json={'name': 'Development'}).json()['id']
+    child = c.post('/api/collections', json={'name': 'Swift', 'parent_id': parent}).json()['id']
+    tag = Tag(name='reference')
+    swift = Bookmark(title='Swift.org', url='https://swift.example/', collection_id=child,
+                     description='The Swift\nlanguage.', notes='private field note')
+    migrated.add_all([
+        tag, swift,
+        Bookmark(title='Loose', url='https://loose.example/'),
+        Bookmark(title='Deleted', url='https://trash.example/', collection_id=parent,
+                 deleted_at=datetime.now(timezone.utc)),
+        # A title with line breaks must not open a heading of its own.
+        Bookmark(title='Line\n## Injected', url='https://lines.example/', collection_id=parent),
+    ])
+    migrated.flush()
+    migrated.add_all([
+        BookmarkTag(bookmark_id=swift.id, tag_id=tag.id),
+        BookmarkNote(bookmark_id=swift.id, content='A summary\nin two lines.', source='ai'),
+        BookmarkNote(bookmark_id=swift.id, content='private user note', source='user'),
+    ])
+    migrated.commit()
+
+    response = c.get('/api/export/ai')
+    assert response.status_code == 200
+    assert response.headers['content-type'].startswith('text/markdown')
+    text = response.text
+    assert text.startswith('# Gyrus bookmarks\n')
+    assert '3 bookmarks, exported from Gyrus' in text
+    assert '## Development / Swift (1)\n' in text
+    assert '### Swift.org\nhttps://swift.example/\nTags: reference · Saved: ' in text
+    assert 'Description: The Swift language.' in text
+    assert 'Summary: A summary in two lines.' in text
+    assert '## Unsorted (1)' in text and text.index('## Unsorted') > text.index('## Development')
+    assert '### Line ## Injected' in text
+    assert 'trash.example' not in text
+    assert 'private' not in text
+
+    with_notes = c.get('/api/export/ai', params={'include_notes': True}).text
+    assert 'Note: private field note\nNote: private user note' in with_notes
+    assert "and the owner's notes" in with_notes
+
+
+def test_ai_export_of_a_folder_includes_its_subfolders_only(migrated_client, migrated):
+    c = migrated_client
+    parent = c.post('/api/collections', json={'name': 'Design'}).json()['id']
+    child = c.post('/api/collections', json={'name': 'Type', 'parent_id': parent}).json()['id']
+    migrated.add_all([
+        Bookmark(title='Nested', url='https://nested.example/', collection_id=child),
+        Bookmark(title='Elsewhere', url='https://elsewhere.example/'),
+    ])
+    migrated.commit()
+    text = c.get('/api/export/ai', params={'collection_id': parent}).text
+    assert '1 bookmark from the folder "Design" and its subfolders' in text
+    assert 'nested.example' in text and 'elsewhere.example' not in text
+    assert c.get('/api/export/ai', params={'collection_id': 'missing'}).status_code == 404
+
+
 def test_browser_sync_code_can_only_read_one_folders_direct_links(migrated_client, migrated):
     c = migrated_client
     folder = c.post('/api/collections', json={'name': 'Shared'}).json()['id']

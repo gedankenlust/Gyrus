@@ -2,7 +2,8 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// Export bookmarks (all, or one folder) as HTML / CSV / Markdown / Plain Text.
+/// Export bookmarks (all, or one folder) as HTML / CSV / Markdown / Plain Text,
+/// or as one Markdown file meant for an AI model to read.
 struct ExportSheet: View {
     @Binding var isPresented: Bool
     @Environment(CollectionStore.self) private var collectionStore
@@ -14,6 +15,7 @@ struct ExportSheet: View {
         case csv = "CSV"
         case markdown = "Markdown"
         case txt = "Plain Text"
+        case ai = "For AI"
 
         var id: String { rawValue }
         var icon: String {
@@ -22,6 +24,7 @@ struct ExportSheet: View {
             case .csv: return "tablecells"
             case .markdown: return "doc.richtext"
             case .txt: return "doc.plaintext"
+            case .ai: return "sparkles"
             }
         }
         var ext: String {
@@ -30,6 +33,7 @@ struct ExportSheet: View {
             case .csv: return "csv"
             case .markdown: return "md"
             case .txt: return "txt"
+            case .ai: return "md"
             }
         }
         var detail: LocalizedStringKey {
@@ -38,6 +42,7 @@ struct ExportSheet: View {
             case .csv: return "Spreadsheet (Excel, Numbers, Google Sheets)"
             case .markdown: return "Grouped by folder, with title and URL"
             case .txt: return "One URL per line, compact and simple"
+            case .ai: return "One file with folders, tags, descriptions and summaries"
             }
         }
     }
@@ -45,6 +50,7 @@ struct ExportSheet: View {
     @State private var selected: Format = .html
     @State private var browserFolderId: String?
     @State private var iconOnly = false
+    @State private var includeNotes = false
     @State private var syncStatus: String?
     @State private var isUpdatingSync = false
     @State private var isExporting = false
@@ -116,6 +122,9 @@ struct ExportSheet: View {
             if selected == .html {
                 browserOptions
             }
+            if selected == .ai {
+                aiOptions
+            }
 
             SheetButtons(
                 cancel: .cancel { exportTask?.cancel(); isPresented = false },
@@ -171,6 +180,16 @@ struct ExportSheet: View {
             }
         }
         .disabled(isExporting || isUpdatingSync)
+    }
+
+    private var aiOptions: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Include my notes", isOn: $includeNotes)
+            Text("Upload the file to ChatGPT, Claude or Gemini to ask about your bookmarks. Notes stay out unless you include them.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .disabled(isExporting)
     }
 
     private func updateBrowserSync(folderId: String, revoke: Bool) {
@@ -236,6 +255,9 @@ struct ExportSheet: View {
             let bms = try await fetchAll()
             let txt = bms.map { $0.url }.joined(separator: "\n")
             return (Data(txt.utf8), "gyrus-links\(suffix).txt")
+        case .ai:
+            let data = try await APIClient.shared.exportForAI(collectionId: filterCollectionId, includeNotes: includeNotes)
+            return (data, "gyrus-ai\(suffix).md")
         }
     }
 

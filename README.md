@@ -89,7 +89,7 @@ DMG is smaller.
 | Area | What it does |
 |---|---|
 | **Library** | List or grid view, folders, colored tags, Trash, sorting, pagination, resizable columns, and multi-selection |
-| **Import and export** | Netscape bookmark HTML for Brave, Arc, Chrome, Firefox, and Safari; portable JSON backup and restore |
+| **Import and export** | Netscape bookmark HTML for Brave, Arc, Chrome, Firefox, and Safari; CSV, Markdown and plain text; one Markdown file for AI models; portable JSON backup and restore |
 | **Search** | SQLite FTS5 over titles, URLs, tags, notes, and AI chats; optional meaning-based semantic search via local embeddings; similar bookmarks for the open page when it is indexed; global `⌥ Space` command palette |
 | **Tag assignment** | Assign existing tags to one or many bookmarks and preserve every manually assigned tag |
 | **Reviewable tag system** | With AI enabled, analyze 10 or more bookmarks together, review a proposed taxonomy, rename or remove categories, then apply it |
@@ -201,6 +201,17 @@ corpus, then answer.” Multi-bookmark Q&A is on the roadmap.
 The database remains authoritative. The Markdown mirror is portable output,
 not a second hidden database. Clearing the Brain removes only files that Gyrus
 can identify as generated; unrelated notes in a selected vault are preserved.
+
+### Export for AI models
+
+**Export Bookmarks → For AI** writes the whole library, or one folder with its
+subfolders, as a single Markdown file: grouped by folder, with each bookmark's
+title, URL, tags, date, description and AI summary. Upload it to ChatGPT,
+Claude, Gemini or a local model to ask questions about your bookmarks. Your own
+notes are left out unless you turn on **Include my notes**, since the file is
+meant to be handed to an AI service. Page text is not included; it would make
+the file too large for most models. A thousand bookmarks come to roughly
+100,000–200,000 tokens, so export a folder at a time for very large libraries.
 
 ## Architecture
 
