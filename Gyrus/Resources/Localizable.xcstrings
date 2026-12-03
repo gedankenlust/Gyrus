@@ -6602,6 +6602,22 @@
         }
       }
     },
+    "Open Settings (⌘,)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen öffnen (⌘,)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings (⌘,)"
+          }
+        }
+      }
+    },
     "Open automatically at login": {
       "localizations": {
         "de": {

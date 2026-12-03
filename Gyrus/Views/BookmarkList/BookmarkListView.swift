@@ -123,6 +123,11 @@ struct BookmarkListView: View {
             }
             .help("Add bookmark (⌘N)")
 
+            SettingsLink {
+                Label("Settings", systemImage: "gearshape")
+            }
+            .help("Open Settings (⌘,)")
+
             Button {
                 showInspector.toggle()
             } label: {
