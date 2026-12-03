@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gyrus Saver</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
+    main { margin: 3rem auto; padding: 0 1rem; max-width: 38rem; }
+    h1 { font-size: 1.5rem; }
+    form { display: grid; gap: .5rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+    input, button { font: inherit; padding: .4rem .6rem; }
+    #status { min-height: 1.5em; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 data-i18n="syncTitle">Browser Sync</h1>
+    <p data-i18n="syncDescription"></p>
+    <form id="pair">
+      <label for="code" data-i18n="syncCode"></label>
+      <input id="code" type="password" required autocomplete="off" spellcheck="false">
+      <div><button id="connect" data-i18n="syncConnect"></button></div>
+    </form>
+    <div id="connected" hidden>
+      <p id="folder"></p>
+      <div class="actions">
+        <button id="refresh" data-i18n="syncRefresh"></button>
+        <button id="disconnect" data-i18n="syncDisconnect"></button>
+      </div>
+    </div>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>

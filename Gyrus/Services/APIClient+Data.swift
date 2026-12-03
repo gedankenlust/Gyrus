@@ -51,9 +51,17 @@ extension APIClient {
 
     // MARK: Export / import
 
-    func exportHTML(collectionId: String? = nil) async throws -> Data {
-        let query = collectionId.map { [URLQueryItem(name: "collection_id", value: $0)] } ?? []
+    func exportHTML(collectionId: String? = nil, iconOnly: Bool = false) async throws -> Data {
+        var query = collectionId.map { [URLQueryItem(name: "collection_id", value: $0)] } ?? []
+        if iconOnly { query.append(.init(name: "icon_only", value: "true")) }
         return try await send(transfer(.get, "/api/export/html", query: query))
+    }
+
+    func browserSyncCode(collectionId: String, revoke: Bool) async throws -> String? {
+        struct Pairing: Decodable { let code: String? }
+        let result: Pairing = try await post(base.appending(path: "/api/browser-sync/pair"),
+                                             body: ["collection_id": collectionId, "action": revoke ? "revoke" : "pair"])
+        return result.code
     }
 
     func exportBookmarks(collectionId: String?, limit: Int = 200, offset: Int = 0) async throws -> [Bookmark] {

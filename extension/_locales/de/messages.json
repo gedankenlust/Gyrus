@@ -22,5 +22,47 @@
   },
   "timeoutNotReady": {
     "message": "Timeout: Gyrus nicht bereit"
+  },
+  "syncTitle": {
+    "message": "Browser-Synchronisierung"
+  },
+  "syncDescription": {
+    "message": "Kopiere den Verbindungscode aus den HTML-Exportoptionen des Ordners in Gyrus. Solange Gyrus läuft, werden direkte Links jede Minute als Symbole mit der Lesezeichenleiste abgeglichen."
+  },
+  "syncCode": {
+    "message": "Verbindungscode"
+  },
+  "syncConnect": {
+    "message": "Verbinden"
+  },
+  "syncFolder": {
+    "message": "Gyrus-Ordner: $1"
+  },
+  "syncRefresh": {
+    "message": "Jetzt abgleichen"
+  },
+  "syncDisconnect": {
+    "message": "Verbindung trennen"
+  },
+  "syncWorking": {
+    "message": "Wird abgeglichen …"
+  },
+  "syncDisconnected": {
+    "message": "Kein Ordner verbunden."
+  },
+  "syncPermissionRequired": {
+    "message": "Erlaube den Zugriff auf Lesezeichen, um den Ordner abzugleichen."
+  },
+  "syncInvalidCode": {
+    "message": "Der Code ist ungültig oder wurde widerrufen. Kopiere einen neuen Code aus Gyrus."
+  },
+  "syncOffline": {
+    "message": "Öffne Gyrus, um den Abgleich fortzusetzen."
+  },
+  "syncError": {
+    "message": "Der Abgleich ist fehlgeschlagen. Versuche es erneut."
+  },
+  "syncUpToDate": {
+    "message": "Die Lesezeichenleiste ist aktuell."
   }
 }

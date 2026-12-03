@@ -110,9 +110,9 @@ Gyrus is designed around a local trust boundary:
 - The backend listens only on `127.0.0.1:8080`.
 - Browser pages cannot call the local API. Requests with a web Origin are
   rejected before they reach a route.
-- Gyrus Saver has a fixed extension identity, pairs with a short-lived backend
-  token, and is limited to creating bookmarks. It cannot access backups,
-  reset data, read notes, or call AI routes.
+- Gyrus Saver has a fixed extension identity and a short-lived token for saving
+  bookmarks. Browser Sync uses a separate revocable code to read the direct
+  links of a single folder. Both credentials are restricted to their own routes.
 - Page fetching and Chromium navigation block redirects and subresources that
   resolve to loopback, private, link-local, or reserved networks. An explicitly
   saved local development URL remains inspectable and is restricted to its
@@ -157,8 +157,25 @@ To verify it, open any normal web page and click Gyrus Saver. The popup confirms
 the save, and the bookmark appears in Gyrus under **Inbox**. Gyrus must have
 been opened once after a Mac restart so its local backend is running.
 
-The extension requests only `activeTab` and access to `127.0.0.1:8080`. It does
-not send data to a Gyrus cloud service because no such service exists.
+### Compact bookmarks bar
+
+In **Export Bookmarks → HTML**, select a folder and turn on **Icons only in the
+bookmarks bar**. Direct links export with empty names, using cached favicons
+where available. Subfolders retain their names and link titles. Import the
+file through Brave’s bookmark manager. If Brave places the links in an import
+folder, move the desired links to the bookmarks bar.
+
+For a live connection, select a folder in the same export sheet and choose
+**Browser Sync → Copy new pairing code**. Open **Gyrus Saver → Extension
+options** in Brave or Chrome, paste the code and grant bookmark access.
+The extension checks the folder every minute while Gyrus is running. It mirrors
+direct links as icons and skips URLs already on the bar. Only bookmarks created
+by this connection and still in its original form are managed by Gyrus.
+Brave supplies the icons for synced links, which can require opening the page.
+
+Use **Disconnect** in the extension to stop syncing and keep the bookmarks
+already on the bar. In Gyrus, **Revoke pairing code** withdraws access to the
+folder. Copying a new code replaces the previous one.
 
 ## AI Brain (optional)
 
@@ -202,7 +219,8 @@ Optional local services:
     Ollama on 127.0.0.1:11434
 
 Browser companion:
-    fixed Chrome extension ID -> scoped token -> POST /api/bookmarks only
+    save -> fixed extension ID and scoped save token -> new bookmark
+    sync -> fixed extension ID and folder pairing code -> direct links
 ```
 
 Repository layout:
