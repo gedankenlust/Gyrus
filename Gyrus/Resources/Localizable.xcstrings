@@ -11859,6 +11859,116 @@
         }
       }
     },
+    "Browser-compatible (Brave, Chrome, Firefox, Safari)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browser-kompatibel (Brave, Chrome, Firefox, Safari)"
+          }
+        }
+      }
+    },
+    "HTML export scope": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HTML-Exportumfang"
+          }
+        }
+      }
+    },
+    "Icons only in the bookmarks bar": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Symbole in der Lesezeichenleiste"
+          }
+        }
+      }
+    },
+    "Direct links export with empty names. Subfolder links keep their titles.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direkte Links werden ohne Namen exportiert. Links in Unterordnern behalten ihre Titel."
+          }
+        }
+      }
+    },
+    "Browser Sync": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browser-Synchronisierung"
+          }
+        }
+      }
+    },
+    "Copy new pairing code": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Verbindungscode kopieren"
+          }
+        }
+      }
+    },
+    "Revoke pairing code": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungscode widerrufen"
+          }
+        }
+      }
+    },
+    "Code copied. Paste it in the Gyrus Saver extension options.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code kopiert. Füge ihn in den Optionen der Erweiterung Gyrus Saver ein."
+          }
+        }
+      }
+    },
+    "Browser sync access revoked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff für den Browser-Abgleich widerrufen."
+          }
+        }
+      }
+    },
+    "Select a folder to export icons only or sync with Brave.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Ordner für den Export als Symbole oder den Abgleich mit Brave."
+          }
+        }
+      }
+    },
     "Export failed. Please try again.": {
       "extractionState": "manual",
       "localizations": {

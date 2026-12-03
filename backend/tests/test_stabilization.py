@@ -181,6 +181,71 @@ def test_export_scope_matches_across_html_and_pages(migrated_client):
     assert c.get('/api/export/html', params={'collection_id': 'missing'}).status_code == 404
 
 
+def test_compact_export_embeds_cached_icon_only_for_direct_links(migrated_client, migrated, tmp_path, monkeypatch):
+    from PIL import Image
+    from routers import export_
+    from bs4 import BeautifulSoup
+
+    monkeypatch.setattr(export_, 'DATA_DIR', tmp_path)
+    cache = tmp_path / 'favicons'
+    cache.mkdir()
+    filename = '0123456789abcdef.png'
+    Image.new('RGBA', (16, 16), 'green').save(cache / filename)
+    c = migrated_client
+    folder = c.post('/api/collections', json={'name': 'Toolbar'}).json()['id']
+    child = c.post('/api/collections', json={'name': 'Subfolder', 'parent_id': folder}).json()['id']
+    migrated.add_all([
+        Bookmark(title='Direct & named', url='https://direct.example/', collection_id=folder, favicon_path=filename),
+        Bookmark(title='Nested', url='https://nested.example/', collection_id=child),
+        Bookmark(title='Other', url='https://other.example/'),
+    ])
+    migrated.commit()
+    response = c.get('/api/export/html', params={'collection_id': folder, 'icon_only': True})
+    assert response.status_code == 200
+    parsed = BeautifulSoup(response.text, 'html.parser')
+    assert parsed.find('h3', personal_toolbar_folder='true').text == 'Toolbar'
+    direct, nested = parsed.find_all('a')
+    assert direct.text == '' and direct['href'] == 'https://direct.example/'
+    assert direct['icon'].startswith('data:image/png;base64,')
+    assert nested.text == 'Nested'
+    assert 'Direct &amp; named' in c.get('/api/export/html', params={'collection_id': folder}).text
+    assert c.get('/api/export/html', params={'icon_only': True}).status_code == 422
+
+
+def test_browser_sync_code_can_only_read_one_folders_direct_links(migrated_client, migrated):
+    c = migrated_client
+    folder = c.post('/api/collections', json={'name': 'Shared'}).json()['id']
+    child = c.post('/api/collections', json={'name': 'Private child', 'parent_id': folder}).json()['id']
+    direct = Bookmark(title='Direct', url='https://direct.example/', collection_id=folder)
+    migrated.add_all([
+        direct,
+        Bookmark(title='Nested', url='https://nested.example/', collection_id=child),
+        Bookmark(title='Other', url='https://other.example/'),
+        Bookmark(title='Trash', url='https://trash.example/', collection_id=folder,
+                 deleted_at=datetime.now(timezone.utc)),
+    ])
+    migrated.commit()
+    pair = '/api/browser-sync/pair'
+    snapshot = '/api/browser-sync/snapshot'
+    payload = {'collection_id': folder, 'action': 'pair'}
+    code = c.post(pair, json=payload).json()['code']
+    browser = {'Origin': main.EXTENSION_ORIGINS[0], 'X-Gyrus-Token': code}
+    response = c.post(snapshot, headers=browser)
+    assert response.json() == {
+        'folder_id': folder, 'name': 'Shared', 'links': [{'id': direct.id, 'url': direct.url}],
+    }
+    assert response.headers['Cache-Control'] == 'no-store'
+    assert c.post(snapshot, headers={'X-Gyrus-Token': code}).status_code == 403
+    assert c.post(snapshot, headers={**browser, 'X-Gyrus-Token': main.EXTENSION_TOKEN}).status_code == 401
+    assert c.get('/api/export/html', headers=browser).status_code == 401
+    assert c.post(pair, headers=browser, json=payload).status_code == 401
+    direct.deleted_at = datetime.now(timezone.utc)
+    migrated.commit()
+    assert c.post(snapshot, headers=browser).json()['links'] == []
+    assert c.post(pair, json={**payload, 'action': 'revoke'}).status_code == 200
+    assert c.post(snapshot, headers=browser).status_code == 401
+
+
 def test_url_change_removes_previous_page_analysis(migrated_client, migrated):
     c = migrated_client
     saved = c.post('/api/bookmarks', json={'title': 'Old page', 'url': 'https://old.example'}).json()

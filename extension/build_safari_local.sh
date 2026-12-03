@@ -6,14 +6,31 @@ DEST="${HOME}/Builds/Gyrus/Safari"
 APP_NAME="GyrusSaver"
 APP_ID="local.gyrus.saver"
 EXT_ID="${APP_ID}.Extension"
+SAFARI_SOURCE="$(mktemp -d "${TMPDIR:-/tmp}/gyrus-safari.XXXXXX")"
+trap 'rm -rf "$SAFARI_SOURCE"' EXIT
+cp -R "$ROOT/extension/_locales" "$ROOT/extension/"icon*.png \
+  "$ROOT/extension/popup.html" "$ROOT/extension/popup.js" "$SAFARI_SOURCE/"
+# Safari's bookmarks API is unavailable. Package the save-only companion.
+/usr/bin/python3 - "$ROOT/extension/manifest.json" "$SAFARI_SOURCE/manifest.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+manifest = json.loads(Path(sys.argv[1]).read_text())
+for key in ("background", "options_ui", "optional_permissions"):
+    manifest.pop(key, None)
+manifest["permissions"] = ["activeTab"]
+Path(sys.argv[2]).write_text(json.dumps(manifest, indent=2))
+PY
 rm -rf "$DEST"
 mkdir -p "$DEST"
-xcrun safari-web-extension-converter "$ROOT/extension" \
+xcrun safari-web-extension-converter "$SAFARI_SOURCE" \
   --project-location "$DEST" \
   --app-name "$APP_NAME" \
   --bundle-identifier "$APP_ID" \
   --swift \
   --macos-only \
+  --copy-resources \
   --no-open \
   --no-prompt \
   --force

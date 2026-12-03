@@ -19,6 +19,7 @@ The script converts `extension/` into a small Mac app, signs it to run locally,
 and copies it to `/Applications/GyrusSaver.app`. Open that app once. Safari
 asks to enable the extension. After that, the toolbar button saves the active
 tab the same way as in Chrome, Brave, Arc, or Edge.
+Browser Sync is available in Brave and Chrome.
 
 To remove it: Safari → Settings → Extensions → Gyrus Saver → Uninstall, then
 move `/Applications/GyrusSaver.app` to the Trash. The unsigned-extensions

@@ -22,5 +22,47 @@
   },
   "timeoutNotReady": {
     "message": "Timeout: Gyrus not ready"
+  },
+  "syncTitle": {
+    "message": "Browser Sync"
+  },
+  "syncDescription": {
+    "message": "Copy a pairing code from the folder’s HTML export options in Gyrus. Direct links sync to the bookmarks bar every minute while Gyrus is running. Links use icons only."
+  },
+  "syncCode": {
+    "message": "Pairing code"
+  },
+  "syncConnect": {
+    "message": "Connect"
+  },
+  "syncFolder": {
+    "message": "Gyrus folder: $1"
+  },
+  "syncRefresh": {
+    "message": "Sync now"
+  },
+  "syncDisconnect": {
+    "message": "Disconnect"
+  },
+  "syncWorking": {
+    "message": "Syncing…"
+  },
+  "syncDisconnected": {
+    "message": "No folder connected."
+  },
+  "syncPermissionRequired": {
+    "message": "Allow bookmark access to sync this folder."
+  },
+  "syncInvalidCode": {
+    "message": "The code is invalid or has been revoked. Copy a new code from Gyrus."
+  },
+  "syncOffline": {
+    "message": "Open Gyrus to resume syncing."
+  },
+  "syncError": {
+    "message": "Sync failed. Try again."
+  },
+  "syncUpToDate": {
+    "message": "Bookmarks bar is up to date."
   }
 }

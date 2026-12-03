@@ -1,16 +1,27 @@
+import base64
+import html as html_lib
+import re
+from io import BytesIO
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from PIL import Image
 from sqlalchemy.orm import Session
-from database import get_db
+from database import DATA_DIR, get_db
 from models.bookmark import Bookmark
 from models.collection import Collection
-import html as html_lib
+from services.metadata_service import MAX_FAVICON_BYTES
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
 
 @router.get("/html", response_class=Response)
-def export_html(collection_id: str | None = None, db: Session = Depends(get_db)):
+def export_html(
+    collection_id: str | None = None, icon_only: bool = False, db: Session = Depends(get_db)
+):
+    if icon_only and collection_id is None:
+        raise HTTPException(422, "Choose a folder for the bookmarks bar")
+
     # Order by the user's manual folder order so the export mirrors the sidebar.
     collections = db.query(Collection).order_by(Collection.position, Collection.created_at).all()
     bookmarks   = db.query(Bookmark).filter(Bookmark.deleted_at.is_(None)).order_by(Bookmark.created_at).all()
@@ -20,6 +31,7 @@ def export_html(collection_id: str | None = None, db: Session = Depends(get_db))
         collections = [c for c in collections if c.id in scope]
         bookmarks = [b for b in bookmarks if b.collection_id in scope]
     visited = set()
+    icons: dict[str | None, str] = {}
     bms_by_col: dict[str | None, list[Bookmark]] = {}
     for bm in bookmarks:
         bms_by_col.setdefault(bm.collection_id, []).append(bm)
@@ -43,8 +55,15 @@ def export_html(collection_id: str | None = None, db: Session = Depends(get_db))
         for bm in bms_by_col.get(col_id, []):
             ts = int(bm.created_at.timestamp()) if bm.created_at else 0
             mod = int(bm.updated_at.timestamp()) if bm.updated_at else ts
+            compact = icon_only and col_id == collection_id
+            title = "" if compact else _esc(bm.title)
+            icon = ""
+            if compact:
+                if bm.favicon_path not in icons:
+                    icons[bm.favicon_path] = _export_icon(bm.favicon_path)
+                icon = icons[bm.favicon_path]
             lines.append(
-                f'{pad}<DT><A HREF="{_esc(bm.url)}" ADD_DATE="{ts}" LAST_MODIFIED="{mod}">{_esc(bm.title)}</A>'
+                f'{pad}<DT><A HREF="{_esc(bm.url)}" ADD_DATE="{ts}" LAST_MODIFIED="{mod}"{icon}>{title}</A>'
             )
 
     def _write_folder(col: Collection, indent: int) -> None:
@@ -53,7 +72,8 @@ def export_html(collection_id: str | None = None, db: Session = Depends(get_db))
         visited.add(col.id)
         pad = "    " * indent
         ts  = int(col.created_at.timestamp()) if col.created_at else 0
-        lines.append(f'{pad}<DT><H3 ADD_DATE="{ts}" LAST_MODIFIED="{ts}">{_esc(col.name)}</H3>')
+        toolbar = ' PERSONAL_TOOLBAR_FOLDER="true"' if icon_only and col.id == collection_id else ""
+        lines.append(f'{pad}<DT><H3 ADD_DATE="{ts}" LAST_MODIFIED="{ts}"{toolbar}>{_esc(col.name)}</H3>')
         lines.append(f"{pad}<DL><p>")
         _write_bookmarks(col.id, indent + 1)
         children = [c for c in collections if c.parent_id == col.id]
@@ -77,6 +97,31 @@ def export_html(collection_id: str | None = None, db: Session = Depends(get_db))
         media_type="text/html",
         headers={"Content-Disposition": 'attachment; filename="gyrus-export.html"'},
     )
+
+
+def _export_icon(filename: str | None) -> str:
+    # Only accept filenames written by the favicon cache, not paths from an import.
+    if not filename or not re.fullmatch(r"[a-f0-9]{16}\.(png|ico|jpg|gif|webp)", filename):
+        return ""
+    try:
+        cache = DATA_DIR / "favicons"
+        path = (cache / filename).resolve()
+        if path.parent != cache.resolve() or not path.is_file():
+            return ""
+        with path.open("rb") as source:
+            raw = source.read(MAX_FAVICON_BYTES + 1)
+        if len(raw) > MAX_FAVICON_BYTES:
+            return ""
+        with Image.open(BytesIO(raw), formats=["PNG", "ICO", "JPEG", "GIF", "WEBP"]) as image:
+            if image.width > 1024 or image.height > 1024:
+                return ""
+            image.thumbnail((32, 32))
+            output = BytesIO()
+            image.convert("RGBA").save(output, format="PNG")
+        encoded = base64.b64encode(output.getvalue()).decode("ascii")
+        return f' ICON="data:image/png;base64,{encoded}"'
+    except (OSError, RuntimeError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return ""
 
 
 def collection_scope(db: Session, collection_id: str) -> set[str]:

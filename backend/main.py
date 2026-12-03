@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from routers import bookmarks, collections, tags, search, import_, export_, files, brain, data
+from routers import browser_sync
 from security import (API_TOKEN, EXTENSION_TOKEN, EXTENSION_ORIGINS, has_valid_api_token,
                       has_valid_extension_token, is_trusted_extension_origin)
 
@@ -148,6 +149,7 @@ async def block_cross_site_origin(request: Request, call_next):
     #   /api/auth/extension-token   Pairing route; guarded by Origin instead
     #                               (see the endpoint) — it cannot require the
     #                               very token it hands out.
+    #   /api/browser-sync/snapshot  Uses its own folder-specific code and Origin.
     #   /api/files/*                Favicons, OG images and design screenshots
     #                               are rendered by SwiftUI AsyncImage and
     #                               URLSession.data(from:), neither of which can
@@ -162,6 +164,7 @@ async def block_cross_site_origin(request: Request, call_next):
     if (
         request.method == "OPTIONS"
         or request.url.path in {"/health", "/api/auth/extension-token"}
+        or (request.method == "POST" and request.url.path == browser_sync.SNAPSHOT_PATH)
         or request.url.path.startswith("/api/files/")
     ):
         return await call_next(request)
@@ -197,6 +200,7 @@ app.include_router(tags.router)
 app.include_router(search.router)
 app.include_router(import_.router)
 app.include_router(export_.router)
+app.include_router(browser_sync.router)
 app.include_router(files.router)
 app.include_router(brain.router)
 app.include_router(data.router)

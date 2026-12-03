@@ -34,7 +34,7 @@ struct ExportSheet: View {
         }
         var detail: LocalizedStringKey {
             switch self {
-            case .html: return "Browser-compatible (Chrome, Firefox, Safari)"
+            case .html: return "Browser-compatible (Brave, Chrome, Firefox, Safari)"
             case .csv: return "Spreadsheet (Excel, Numbers, Google Sheets)"
             case .markdown: return "Grouped by folder, with title and URL"
             case .txt: return "One URL per line, compact and simple"
@@ -43,9 +43,15 @@ struct ExportSheet: View {
     }
 
     @State private var selected: Format = .html
+    @State private var browserFolderId: String?
+    @State private var iconOnly = false
+    @State private var syncStatus: String?
+    @State private var isUpdatingSync = false
     @State private var isExporting = false
     @State private var exportError: String?
     @State private var exportTask: Task<Void, Never>?
+
+    private var htmlFolderId: String? { filterCollectionId ?? browserFolderId }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -58,7 +64,9 @@ struct ExportSheet: View {
                 }
             }
 
-            Text(filterCollectionId == nil ? LocalizedStringKey("All bookmarks, excluding Trash") : LocalizedStringKey("Includes subfolders; excludes Trash"))
+            Text((selected == .html ? htmlFolderId : filterCollectionId) == nil
+                 ? LocalizedStringKey("All bookmarks, excluding Trash")
+                 : LocalizedStringKey("Includes subfolders; excludes Trash"))
                 .font(.caption).foregroundStyle(.secondary)
             if let exportError {
                 Label(exportError, systemImage: "exclamationmark.triangle")
@@ -105,6 +113,10 @@ struct ExportSheet: View {
             }
             .disabled(isExporting)
 
+            if selected == .html {
+                browserOptions
+            }
+
             SheetButtons(
                 cancel: .cancel { exportTask?.cancel(); isPresented = false },
                 primary: SheetAction(
@@ -122,6 +134,62 @@ struct ExportSheet: View {
         .onDisappear { exportTask?.cancel() }
         .onAppear {
             selected = Format.allCases.first { $0.ext == AppSettings.shared.defaultExportFmt } ?? .html
+        }
+    }
+
+    private var browserOptions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if filterCollectionId == nil, !collectionStore.flatCollections.isEmpty {
+                Picker("HTML export scope", selection: $browserFolderId) {
+                    Text("All Bookmarks").tag(nil as String?)
+                    ForEach(collectionStore.flatCollections) { folder in
+                        Text(folder.name).tag(Optional(folder.id))
+                    }
+                }
+                .onChange(of: browserFolderId) {
+                    syncStatus = nil
+                    if browserFolderId == nil { iconOnly = false }
+                }
+            }
+            if let folderId = htmlFolderId {
+                Toggle("Icons only in the bookmarks bar", isOn: $iconOnly)
+                if iconOnly {
+                    Text("Direct links export with empty names. Subfolder links keep their titles.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Menu("Browser Sync") {
+                    Button("Copy new pairing code") { updateBrowserSync(folderId: folderId, revoke: false) }
+                    Button("Revoke pairing code") { updateBrowserSync(folderId: folderId, revoke: true) }
+                }
+                .fixedSize()
+                if let syncStatus {
+                    Text(syncStatus).font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Select a folder to export icons only or sync with Brave.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .disabled(isExporting || isUpdatingSync)
+    }
+
+    private func updateBrowserSync(folderId: String, revoke: Bool) {
+        isUpdatingSync = true
+        syncStatus = nil
+        exportError = nil
+        Task { @MainActor in
+            defer { isUpdatingSync = false }
+            do {
+                if let code = try await APIClient.shared.browserSyncCode(collectionId: folderId, revoke: revoke) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(code, forType: .string)
+                    syncStatus = String(localized: "Code copied. Paste it in the Gyrus Saver extension options.")
+                } else {
+                    syncStatus = String(localized: "Browser sync access revoked.")
+                }
+            } catch {
+                exportError = error.localizedDescription
+            }
         }
     }
 
@@ -150,10 +218,13 @@ struct ExportSheet: View {
     }
 
     private func buildExport() async throws -> (Data, String) {
-        let suffix = filterCollectionName.map { "-\($0.replacingOccurrences(of: " ", with: "-"))" } ?? ""
+        let folderName = filterCollectionName ?? (selected == .html
+            ? collectionStore.flatCollections.first { $0.id == browserFolderId }?.name
+            : nil)
+        let suffix = folderName.map { "-\($0.replacingOccurrences(of: " ", with: "-"))" } ?? ""
         switch selected {
         case .html:
-            let data = try await APIClient.shared.exportHTML(collectionId: filterCollectionId)
+            let data = try await APIClient.shared.exportHTML(collectionId: htmlFolderId, iconOnly: iconOnly)
             return (data, "gyrus-export\(suffix).html")
         case .csv:
             let bms = try await fetchAll()
