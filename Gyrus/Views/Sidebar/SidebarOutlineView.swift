@@ -50,6 +50,8 @@ struct SidebarOutlineView: NSViewRepresentable {
     var onDeleteTags: ([Tag]) -> Void = { _ in }
     var onMergeTags: (_ sources: [Tag], _ target: Tag) -> Void = { _, _ in }
     var onError: (Error) -> Void = { _ in }
+    /// Height of the footer drawn over the bottom of the list.
+    var bottomInset: CGFloat = 0
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -88,13 +90,23 @@ struct SidebarOutlineView: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.automaticallyAdjustsContentInsets = false
+        applyBottomInset(to: scroll)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
+        applyBottomInset(to: scroll)
         guard !context.coordinator.isDragging else { return }
         context.coordinator.reload()
+    }
+
+    /// Room for the footer that floats over the bottom of the list, so the
+    /// last row can scroll out from under it.
+    private func applyBottomInset(to scroll: NSScrollView) {
+        guard scroll.contentInsets.bottom != bottomInset else { return }
+        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
+        scroll.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: bottomInset, right: 0)
     }
 
     // MARK: - Coordinator
@@ -267,7 +279,10 @@ struct SidebarOutlineView: NSViewRepresentable {
                 }()
                 cell.configure(title: title, showAdd: add != .none, target: self,
                                action: add == .folder ? #selector(addFolderRoot) : #selector(addTag),
-                               showFolderControls: add == .folder,
+                               // Expanding or collapsing only does something when a
+                               // folder has subfolders; without any, the arrows were
+                               // buttons that did nothing.
+                               showFolderControls: add == .folder && n.children.contains { !$0.children.isEmpty },
                                expandAction: #selector(expandAllFolders), collapseAction: #selector(collapseAllFolders))
                 return cell
             case .special(let title, let symbol, let tint):
