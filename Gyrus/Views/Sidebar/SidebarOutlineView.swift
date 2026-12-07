@@ -52,6 +52,15 @@ struct SidebarOutlineView: NSViewRepresentable {
     var onError: (Error) -> Void = { _ in }
     /// Height of the footer drawn over the bottom of the list.
     var bottomInset: CGFloat = 0
+    /// Which rows this view shows. The sidebar keeps All Bookmarks, Trash and
+    /// the other filters in a fixed `.pinned` view above a scrolling `.library`
+    /// view of folders and tags.
+    var part: Part = .all
+    /// Called with the height the rows need, so a `.pinned` view can be sized
+    /// to fit without scrolling.
+    var onContentHeight: (CGFloat) -> Void = { _ in }
+
+    enum Part { case all, pinned, library }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -83,10 +92,13 @@ struct SidebarOutlineView: NSViewRepresentable {
         context.coordinator.rebuild()
         outline.reloadData()
         context.coordinator.expandGroups()
+        context.coordinator.reportContentHeight()
 
         let scroll = NSScrollView()
         scroll.documentView = outline
-        scroll.hasVerticalScroller = true   // the sidebar fills the column; scroll when full
+        // The library scrolls when full; the pinned filters always fit.
+        scroll.hasVerticalScroller = part != .pinned
+        if part == .pinned { scroll.verticalScrollElasticity = .none }
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.automaticallyAdjustsContentInsets = false
@@ -173,6 +185,11 @@ struct SidebarOutlineView: NSViewRepresentable {
             }
             newRoots.append(tags)
 
+            switch parent.part {
+            case .all: break
+            case .pinned: newRoots = newRoots.filter { if case .special = $0.kind { return true }; return false }
+            case .library: newRoots = newRoots.filter { if case .special = $0.kind { return false }; return true }
+            }
             roots = newRoots
             // Drop interned nodes that no longer exist.
             let live = Set(allIds(newRoots))
@@ -335,6 +352,18 @@ struct SidebarOutlineView: NSViewRepresentable {
 
         // MARK: Expansion + height
 
+        private var lastReportedHeight: CGFloat = -1
+
+        /// Tells SwiftUI how tall the rows are, after the current update.
+        func reportContentHeight() {
+            guard let ov = outlineView else { return }
+            let height = ov.numberOfRows > 0 ? ov.rect(ofRow: ov.numberOfRows - 1).maxY : 0
+            guard height != lastReportedHeight else { return }
+            lastReportedHeight = height
+            let report = parent.onContentHeight
+            DispatchQueue.main.async { report(height) }
+        }
+
         func expandGroups() {
             guard let ov = outlineView else { return }
             for n in roots { if case .group = n.kind { ov.expandItem(n) } }
@@ -370,6 +399,7 @@ struct SidebarOutlineView: NSViewRepresentable {
             for id in expanded { if let n = interned[id] { ov.expandItem(n) } }
             expandGroups()
             syncSelection(in: ov)
+            reportContentHeight()
         }
 
         // MARK: Drag & drop (folders only)
@@ -400,7 +430,8 @@ struct SidebarOutlineView: NSViewRepresentable {
             let target = folderTarget(item)
 
             if str.hasPrefix("col:") {
-                guard target.valid else { return [] }
+                // Folders can only be rearranged among the folders.
+                guard parent.part != .pinned, target.valid else { return [] }
                 let movedId = String(str.dropFirst(4))
                 if movedId == target.parentId { return [] }
                 if isDescendant(target.parentId, ofOrEqual: movedId) { return [] }

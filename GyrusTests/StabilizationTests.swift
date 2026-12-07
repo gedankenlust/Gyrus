@@ -70,6 +70,28 @@ final class SidebarExpansionTests: XCTestCase {
         XCTAssertNotNil(node("grandchild", in: outline))
         XCTAssertEqual((outline.item(atRow: outline.selectedRow) as? SidebarNode)?.id, "grandchild")
     }
+
+    func testPinnedPartKeepsTheFiltersAndTheLibraryKeepsFoldersAndTags() {
+        func rootIds(_ part: SidebarOutlineView.Part) -> [String] {
+            let store = CollectionStore()
+            store.collections = [Collection(id: "folder", name: "Folder")]
+            let view = SidebarOutlineView(selection: .constant(["__all__"]), store: store,
+                                          tagStore: TagStore(), bookmarkStore: BookmarkStore(), part: part)
+            let coordinator = view.makeCoordinator()
+            let outline = NSOutlineView()
+            let column = NSTableColumn(identifier: .init("main"))
+            outline.addTableColumn(column)
+            outline.outlineTableColumn = column
+            outline.dataSource = coordinator
+            outline.delegate = coordinator
+            coordinator.outlineView = outline
+            coordinator.rebuild()
+            outline.reloadData()
+            return (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? SidebarNode)?.id }
+        }
+        XCTAssertEqual(rootIds(.pinned), ["__all__", "__trash__"])
+        XCTAssertEqual(rootIds(.library), ["group:folders", "group:tags"])
+    }
 }
 
 private final class ReviewURLProtocol: URLProtocol {

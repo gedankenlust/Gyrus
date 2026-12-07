@@ -27,6 +27,7 @@ struct SidebarView: View {
     @State private var recolorFolderPick: Color = .blue
 
     @State private var footerHeight: CGFloat = 0
+    @State private var pinnedHeight: CGFloat = 120
 
     var body: some View {
         // The AppKit outline view only rebuilds when THIS SwiftUI view re-renders,
@@ -40,31 +41,13 @@ struct SidebarView: View {
         let _ = (bookmarkStore.totalBookmarkCount, bookmarkStore.trashCount,
                  bookmarkStore.deadBookmarkCount, bookmarkStore.unreadBookmarkCount)
         VStack(spacing: 0) {
-            SidebarOutlineView(
-                selection: $selection,
-                store: collectionStore,
-                tagStore: tagStore,
-                bookmarkStore: bookmarkStore,
-                onExport: { exportFolder = $0 },
-                onNewTag: { newTagName = ""; newTagColor = .blue; showNewTag = true },
-                onRecolorTag: { tag in
-                    recolorPick = Color(hex: tag.color ?? "") ?? .blue
-                    recolorTag = tag
-                },
-                onRecolorFolder: { folder in
-                    recolorFolderPick = Color(hex: folder.color ?? "") ?? .accentColor
-                    recolorFolder = folder
-                },
-                onDeleteTags: { tags in
-                    Task { await appStore.deleteTags(tags) }
-                },
-                onMergeTags: { sources, target in
-                    Task { await appStore.mergeTags(sources, into: target) }
-                },
-                onError: { appStore.surfaceError($0) },
-                bottomInset: footerHeight
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // All Bookmarks, Trash and the other filters stay put; only the
+            // folders and tags below them scroll.
+            outline(.pinned)
+                .frame(height: pinnedHeight)
+            Divider()
+            outline(.library)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .overlay(alignment: .bottom) {
             footer
@@ -112,6 +95,38 @@ struct SidebarView: View {
     }
 
     // MARK: - Sub-areas
+
+    private func outline(_ part: SidebarOutlineView.Part) -> some View {
+        SidebarOutlineView(
+            selection: $selection,
+            store: collectionStore,
+            tagStore: tagStore,
+            bookmarkStore: bookmarkStore,
+            onExport: { exportFolder = $0 },
+            onNewTag: { newTagName = ""; newTagColor = .blue; showNewTag = true },
+            onRecolorTag: { tag in
+                recolorPick = Color(hex: tag.color ?? "") ?? .blue
+                recolorTag = tag
+            },
+            onRecolorFolder: { folder in
+                recolorFolderPick = Color(hex: folder.color ?? "") ?? .accentColor
+                recolorFolder = folder
+            },
+            onDeleteTags: { tags in
+                Task { await appStore.deleteTags(tags) }
+            },
+            onMergeTags: { sources, target in
+                Task { await appStore.mergeTags(sources, into: target) }
+            },
+            onError: { appStore.surfaceError($0) },
+            bottomInset: part == .library ? footerHeight : 0,
+            part: part,
+            onContentHeight: { height in
+                // A little room below the last row, like the gap above the first.
+                if part == .pinned { pinnedHeight = height + 6 }
+            }
+        )
+    }
 
     /// Stays at the bottom of the sidebar while the list scrolls under it:
     /// progress of a running library job, then Settings and the version.
