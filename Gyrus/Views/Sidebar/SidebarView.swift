@@ -26,6 +26,8 @@ struct SidebarView: View {
     @State private var recolorFolder: Collection? = nil
     @State private var recolorFolderPick: Color = .blue
 
+    @State private var footerHeight: CGFloat = 0
+
     var body: some View {
         // The AppKit outline view only rebuilds when THIS SwiftUI view re-renders,
         // so we must read every piece of data it displays here — otherwise e.g. a
@@ -59,11 +61,14 @@ struct SidebarView: View {
                 onMergeTags: { sources, target in
                     Task { await appStore.mergeTags(sources, into: target) }
                 },
-                onError: { appStore.surfaceError($0) }
+                onError: { appStore.surfaceError($0) },
+                bottomInset: footerHeight
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            bottomActionsArea
+        }
+        .overlay(alignment: .bottom) {
+            footer
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
         }
         .modifier(SidebarSheetModifier(
             showExportSheet: $showExportSheet,
@@ -108,16 +113,47 @@ struct SidebarView: View {
 
     // MARK: - Sub-areas
 
+    /// Stays at the bottom of the sidebar while the list scrolls under it:
+    /// progress of a running library job, then Settings and the version.
+    private var footer: some View {
+        VStack(spacing: 0) {
+            Divider()
+            bottomActionsArea
+            HStack(spacing: 8) {
+                SettingsLink {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .buttonStyle(.borderless)
+                .help("Open Settings (⌘,)")
+
+                Spacer(minLength: 0)
+
+                Button {
+                    AboutPanel.show()
+                } label: {
+                    Text("Version \(Self.appVersion)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("About Gyrus")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .background(.bar)
+    }
+
+    private static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+
     /// Library maintenance (link check, metadata refresh, import/export) lives
-    /// in the Library menu. The sidebar only shows progress while a job runs,
-    /// so the folder list keeps its space the rest of the time.
+    /// in the Library menu. The sidebar only shows progress while a job runs.
     @ViewBuilder
     private var bottomActionsArea: some View {
         let linkCheck = appStore.jobs.linkCheckStatus.flatMap { $0.running ? $0 : nil }
         let metadata = appStore.jobs.metadataRefreshStatus.flatMap { $0.running ? $0 : nil }
         if linkCheck != nil || metadata != nil {
             VStack(spacing: 0) {
-                Divider()
                 if let linkCheck {
                     LinkCheckProgressBar(status: linkCheck)
                 }
@@ -126,6 +162,7 @@ struct SidebarView: View {
                         Task { await appStore.jobs.cancelMetadataRefresh() }
                     }
                 }
+                Divider()
             }
         }
     }
