@@ -7,6 +7,36 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.6.0] – 2026-12-08
+
+### Added
+- Browser Sync. Export Bookmarks → HTML → Browser Sync copies a pairing code for one folder. Pasted into the Gyrus Saver options in Brave or Chrome, it keeps that folder's links on the bookmarks bar while Gyrus runs. Gyrus stores only a digest of the code, and the code can be revoked at any time.
+- A compact HTML export of a single folder, with icons only in the bookmarks bar.
+- Export Bookmarks → For AI writes the library, or one folder, as a single Markdown file for ChatGPT, Claude, Gemini or a local model. Your notes are left out unless you include them.
+- A new Design inspector with Overview, Styles, Components, Responsive, Audit and Website sections. It rates text contrast (WCAG 2), lists prioritized findings, and exports design tokens as CSS custom properties, W3C Design Tokens JSON or a Tailwind theme.
+- The sidebar keeps All Bookmarks, the filters and Trash at the top while folders and tags scroll. A footer shows Settings and the app version.
+
+### Changed
+- A native Mac window. The toolbar holds the view picker, sorting, Search by Meaning, Add and Settings, and the search field (⌘F). The preview is an inspector (⌥⌘I). File has Import and Export, a new Library menu checks links and refreshes metadata, and About Gyrus is the standard panel.
+- The grid, the command palette and every sheet work with the keyboard and VoiceOver. In sheets, Return confirms and Esc cancels.
+- Semantic-search vectors live in a database file of their own. Existing libraries move them once at startup; nothing has to be reindexed.
+- Gyrus is built in the Swift 6 language mode, and large parts of the app and backend are split into smaller pieces. The backend no longer stalls while it waits for a locked database.
+- Folder arrows in the sidebar appear only when a folder has subfolders.
+- More German translations.
+
+### Fixed
+- Library shortcuts (⌘Z, ⌘A, ⌘⌫, Esc) no longer act on bookmarks while you type in a text field or a note.
+- Deleting from the Trash and emptying it ask first. Switching views clears the selection, so bulk actions only touch bookmarks you can see.
+- A link check marks a bookmark dead only when its host does not resolve or refuses every connection.
+- Web pages can no longer probe through Gyrus's file URLs which sites are bookmarked.
+- A search for "c++" reaches the backend intact.
+- Component thumbnails in the Design inspector include elements below the first screen, and the inspector keeps its width.
+- The locally built Safari extension shows up in Safari.
+- soupsieve and lxml-html-clean are updated past published security advisories.
+
+### Removed
+- An unused PageSpeed helper that would have sent bookmark URLs to Google.
+
 ## [1.5.1] – 2026-09-27
 
 ### Added

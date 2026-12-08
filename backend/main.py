@@ -24,7 +24,7 @@ def request_byte_limit(path: str) -> int:
         return MAX_RESTORE_REQUEST_BYTES
     return MAX_REQUEST_BYTES
 
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.6.0"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

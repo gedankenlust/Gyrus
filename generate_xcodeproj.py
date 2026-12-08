@@ -27,8 +27,8 @@ SWIFT_VERSION = "6.0"
 # Chromium 13+). Keep this in sync with LSMinimumSystemVersion in
 # Gyrus/Resources/Info.plist and the requirements in README/GETTING_STARTED.
 MACOS_MIN = "14.0"
-MARKETING_VERSION = "1.5.1"
-BUILD_VERSION = "29"
+MARKETING_VERSION = "1.6.0"
+BUILD_VERSION = "30"
 
 # Everything the "Bundle Python Backend" phase must keep out of the shipped app.
 #
