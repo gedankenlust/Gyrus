@@ -13,7 +13,6 @@
 #   - Gyrus.xcodeproj/project.pbxproj  MARKETING_VERSION (2×) + CURRENT_PROJECT_VERSION (2×)
 #   - extension/manifest.json          "version"
 #   - Gyrus/Resources/Info.plist       release channel
-#   - Gyrus/Views/Settings/SettingsView.swift  About-pane fallback string
 #   - generate_xcodeproj.py            generated-project version and build
 #   - backend/main.py                  API/health version
 #   - README.md                        badge and extension archive name
@@ -44,7 +43,6 @@ ARTIFACT_DIR="${GYRUS_ARTIFACT_DIR:-$BUILD_ROOT/releases/$TAG}"
 PBXPROJ="Gyrus.xcodeproj/project.pbxproj"
 MANIFEST="extension/manifest.json"
 INFO_PLIST="Gyrus/Resources/Info.plist"
-SETTINGS="Gyrus/Views/Settings/SettingsView.swift"
 GENERATOR="generate_xcodeproj.py"
 BACKEND_MAIN="backend/main.py"
 README="README.md"
@@ -105,9 +103,6 @@ PY
     else
         /usr/libexec/PlistBuddy -c "Delete :GyrusReleaseChannel" "$INFO_PLIST" >/dev/null 2>&1 || true
     fi
-    # Only the marketing-version fallback line — the About pane also has a
-    # CFBundleVersion fallback ('?? "1"') that must remain numeric.
-    sed -i '' "/CFBundleShortVersionString/s/?? \"[0-9.]*\"/?? \"$APP_VERSION\"/" "$SETTINGS"
     sed -i '' -E "s/^MARKETING_VERSION = \"[0-9.]+\"/MARKETING_VERSION = \"$APP_VERSION\"/" "$GENERATOR"
     sed -i '' -E "s/^BUILD_VERSION = \"[0-9]+\"/BUILD_VERSION = \"$NEW_BUILD\"/" "$GENERATOR"
     sed -i '' -E "s/^APP_VERSION = \"[^\"]+\"/APP_VERSION = \"$RELEASE_VERSION\"/" "$BACKEND_MAIN"
@@ -129,7 +124,7 @@ PY
 fi
 
 # Verify nothing was missed
-for f in "$PBXPROJ" "$MANIFEST" "$SETTINGS" "$GENERATOR"; do
+for f in "$PBXPROJ" "$MANIFEST" "$GENERATOR"; do
     if ! grep -q "$APP_VERSION" "$f"; then echo "❌ App version is not prepared in $f"; exit 1; fi
 done
 grep -q "CURRENT_PROJECT_VERSION = $NEW_BUILD;" "$PBXPROJ" || { echo "❌ Build number is not prepared in $PBXPROJ"; exit 1; }
@@ -195,7 +190,7 @@ DMG="$ARTIFACT_DIR/Gyrus.dmg"
 EXTENSION_ARCHIVE="$ARTIFACT_DIR/Gyrus-Saver-v$RELEASE_VERSION.zip"
 CHECKSUMS="$ARTIFACT_DIR/SHA256SUMS.txt"
 rm -f "$EXTENSION_ARCHIVE" "$CHECKSUMS"
-/usr/bin/ditto -c -k --keepParent extension "$EXTENSION_ARCHIVE"
+/usr/bin/ditto -c -k --norsrc --noextattr --keepParent extension "$EXTENSION_ARCHIVE"
 (cd "$ARTIFACT_DIR" && shasum -a 256 Gyrus.dmg "$(basename "$EXTENSION_ARCHIVE")" > SHA256SUMS.txt)
 echo "✓ Release artifacts ready in $ARTIFACT_DIR"
 cat "$CHECKSUMS"
