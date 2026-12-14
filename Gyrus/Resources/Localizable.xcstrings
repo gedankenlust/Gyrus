@@ -6114,6 +6114,38 @@
         }
       }
     },
+    "The page shows a bot check instead of its text.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite zeigt statt ihres Textes eine Bot-Prüfung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page shows a bot check instead of its text."
+          }
+        }
+      }
+    },
+    "The page shows a paywall, login or ad-blocker notice instead of its text.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite zeigt statt ihres Textes eine Bezahlschranke, eine Anmeldeseite oder einen Werbeblocker-Hinweis."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page shows a paywall, login or ad-blocker notice instead of its text."
+          }
+        }
+      }
+    },
     "The page's security certificate could not be verified.": {
       "localizations": {
         "de": {

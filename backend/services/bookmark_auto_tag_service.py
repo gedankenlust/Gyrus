@@ -245,7 +245,9 @@ async def auto_tag_bookmark(db: Session, bookmark_id: str, provider_config: dict
     # pages that have never been read, so accuracy no longer comes at the cost of
     # downloading every page again.
     if scrape and not content:
-        scrape_result = await scraper_service.extract_content(url)
+        # Plain HTTP only: a batch over many bookmarks must not start Chromium
+        # for each one. Notices are dropped like everywhere else.
+        scrape_result = await scraper_service.extract_readable(url, render=False)
         content = (scrape_result.get("content", "") or "").strip()
         if content:
             await asyncio.to_thread(bookmark_service.store_scraped_content, db, bookmark_id, content)

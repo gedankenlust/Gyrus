@@ -77,6 +77,9 @@ async def lifespan(app: FastAPI):
     # trigger an unexpected full-library crawl.
     try:
         from services import bookmark_enrichment_service
+        released = bookmark_enrichment_service.release_stored_notices()
+        if released:
+            logger.info("Released %d stored page notices for another Reader attempt", released)
         resumed = bookmark_enrichment_service.resume_pending()
         if resumed:
             logger.info("Resumed enrichment for %d bookmarks", resumed)

@@ -14,6 +14,7 @@ from services.outbound_url_security import (
     request_guard,
     validate_outbound_url,
 )
+from services import reader_quality
 from services.safe_egress_proxy import (
     SafeEgressProxy,
     is_unreachable_proxy_error,
@@ -114,6 +115,18 @@ async def _fetch_text(
         raise ScraperRequestError(f"Website request failed: {type(exc).__name__}") from exc
 
 
+# A browser can get past a JavaScript app shell, an ad-blocker check or a bot
+# challenge, but not past a missing page, a timeout or a refused connection.
+# Only those first cases are worth starting Chromium for.
+_RENDERABLE_HTTP_ERRORS = ("HTTP 401", "HTTP 403", "HTTP 429", "HTTP 503")
+
+
+def _rendering_may_help(error: str | None) -> bool:
+    if not error:
+        return True
+    return any(code in error for code in _RENDERABLE_HTTP_ERRORS)
+
+
 def _is_youtube(url: str) -> bool:
     host = urlparse(url).netloc.lower()
     return host.endswith("youtube.com") or host.endswith("youtu.be")
@@ -181,7 +194,7 @@ class ScraperService:
             "error": None,
         }
         try:
-            from playwright.async_api import async_playwright
+            from playwright.async_api import Error as PlaywrightError, async_playwright
         except Exception as exc:
             result["error"] = f"Browser reader unavailable: {exc}"
             return result
@@ -208,19 +221,26 @@ class ScraperService:
 
                             async def guard_route(route):
                                 request_url = route.request.url
-                                if request_url.startswith(("data:", "blob:", "about:")):
-                                    await route.continue_()
-                                    return
+                                allowed = request_url.startswith(("data:", "blob:", "about:"))
+                                if not allowed:
+                                    try:
+                                        await validate_outbound_url(
+                                            request_url,
+                                            allowed_private_host=allowed_private_host,
+                                            dns_cache=dns_cache,
+                                        )
+                                        allowed = True
+                                    except ValueError:
+                                        allowed = False
                                 try:
-                                    await validate_outbound_url(
-                                        request_url,
-                                        allowed_private_host=allowed_private_host,
-                                        dns_cache=dns_cache,
-                                    )
-                                except ValueError:
-                                    await route.abort("blockedbyclient")
-                                    return
-                                await route.continue_()
+                                    if allowed:
+                                        await route.continue_()
+                                    else:
+                                        await route.abort("blockedbyclient")
+                                except PlaywrightError:
+                                    # The page closed while this request was in
+                                    # flight; there is nothing left to route.
+                                    pass
 
                             await context.route("**/*", guard_route)
                             page = await context.new_page()
@@ -248,6 +268,10 @@ class ScraperService:
                         finally:
                             try:
                                 if context is not None:
+                                    # Requests still in flight would otherwise
+                                    # hit the route guard on a closed page and
+                                    # log a traceback each.
+                                    await context.unroute_all(behavior="ignoreErrors")
                                     await context.close()
                             finally:
                                 await browser.close()
@@ -255,6 +279,44 @@ class ScraperService:
             logger.warning("Rendered Reader extraction failed for %s: %s", url, exc)
             result["error"] = str(exc)
         return result
+
+    async def extract_readable(self, url: str, *, render: bool = True) -> Dict[str, Any]:
+        """Extract page text the library can keep, or report why there is none.
+
+        The plain HTTP fetch comes first. When it reached the site but found
+        no text, or only a paywall, ad-blocker or bot-check notice, the
+        bundled Chromium gets one more try (`render=True`). Text that is still
+        a notice is never returned: `content` stays empty, `error` says what
+        the page showed, and `notice` holds its kind.
+        """
+        result = await self.extract_content(url)
+        content = (result.get("content") or "").strip()
+        kind = reader_quality.notice_kind(content)
+
+        if render and (not content or kind) and _rendering_may_help(result.get("error")):
+            rendered = await self.extract_rendered_content(url)
+            rendered_content = (rendered.get("content") or "").strip()
+            rendered_kind = reader_quality.notice_kind(rendered_content)
+            if kind and not rendered_kind:
+                # The browser may still show the plain fetch's notice, only
+                # wrapped in menus and footer.
+                rendered_kind = reader_quality.notice_kind(
+                    rendered_content, max_chars=reader_quality.MAX_WRAPPED_NOTICE_CHARS
+                )
+            if rendered_content and not rendered_kind:
+                return {**rendered, "content": rendered_content, "error": None, "notice": None}
+            kind = kind or rendered_kind
+            if not result.get("error"):
+                result["error"] = rendered.get("error")
+
+        if kind:
+            return {
+                **result,
+                "content": "",
+                "error": reader_quality.notice_message(kind),
+                "notice": kind,
+            }
+        return {**result, "content": content, "notice": None}
 
     async def _extract_youtube(self, url: str, client: httpx.AsyncClient) -> Dict[str, Any]:
         """YouTube watch pages are JS apps — readability gets almost nothing.

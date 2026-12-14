@@ -115,6 +115,10 @@ final class ReaderModel {
             String(localized: "The page's security certificate could not be verified.")
         case "The page blocked access to its content.":
             String(localized: "The page blocked access to its content.")
+        case "The page shows a paywall, login or ad-blocker notice instead of its text.":
+            String(localized: "The page shows a paywall, login or ad-blocker notice instead of its text.")
+        case "The page shows a bot check instead of its text.":
+            String(localized: "The page shows a bot check instead of its text.")
         case "This type of page cannot be opened in Reader.":
             String(localized: "This type of page cannot be opened in Reader.")
         case "The page is too large to process safely.":
