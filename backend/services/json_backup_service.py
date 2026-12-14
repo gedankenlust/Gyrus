@@ -322,7 +322,7 @@ def restore_library(db: Session, data: RestoreData) -> None:
     # pending, so this never becomes a crawl of every page.
     for bookmark in data.bookmarks:
         if not bookmark.get("deleted_at"):
-            bookmark_enrichment_service.schedule_enrichment(bookmark["id"])
+            bookmark_enrichment_service.schedule_enrichment(bookmark["id"], render_reader=False)
     if ai_policy.enabled():
         for bookmark in data.bookmarks:
             if bookmark.get("scraped_content") and not bookmark.get("deleted_at"):

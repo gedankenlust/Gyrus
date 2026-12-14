@@ -19,6 +19,7 @@ from database import get_db
 from services import ai_policy
 from services import bookmark_enrichment_service
 from services import bookmark_service
+from services import reader_quality
 from services.scraper_service import scraper_service
 
 router = APIRouter()
@@ -44,6 +45,9 @@ def _reader_failure(errors: list[str | None]) -> tuple[int, str, str]:
     lowered = combined.casefold()
     diagnostic = f"Reader: {combined or 'No readable page text found'}"[:2_000]
 
+    notice = reader_quality.is_notice_message(combined)
+    if notice:
+        return 422, reader_quality.notice_message(notice), diagnostic
     if "timeout" in lowered or "timed out" in lowered:
         return 504, "The page did not respond in time. Try again.", diagnostic
     if "ssl" in lowered or "certificate" in lowered:
@@ -117,34 +121,23 @@ async def get_reader_content(bookmark_id: str, db: Session = Depends(get_db)):
             bookmark_enrichment_service.schedule_index(bookmark_id, cached_content)
         return ReaderResponse(content=cached_content)
 
-    scrape_error = None
-    rendered_error = None
+    # Vite/React and similar sites often ship an empty <div id="root"> in the
+    # HTML and render all visible text with JavaScript; others answer with an
+    # ad-blocker or bot-check notice. extract_readable gives the bundled
+    # Chromium one more try in those cases and never returns a notice.
     try:
-        scrape_result = await scraper_service.extract_content(url)
+        scrape_result = await scraper_service.extract_readable(url)
         content = (scrape_result.get("content") or "").strip()
         scrape_error = scrape_result.get("error")
     except Exception as exc:
         content = ""
         scrape_error = str(exc)
 
-    # Vite/React and similar sites often ship an empty <div id="root"> in the
-    # HTML and render all visible text with JavaScript. Chromium is already
-    # bundled for Design; use it only for this explicit Reader request.
-    if not content:
-        try:
-            rendered = await scraper_service.extract_rendered_content(url)
-            content = (rendered.get("content") or "").strip()
-            rendered_error = rendered.get("error")
-        except Exception as exc:
-            rendered_error = str(exc)
-
     if content:
         await run_in_threadpool(_store_reader_text, db, bookmark_id, content)
         bookmark_enrichment_service.schedule_index(bookmark_id, content)
     else:
-        status_code, message, diagnostic = _reader_failure(
-            [scrape_error, rendered_error]
-        )
+        status_code, message, diagnostic = _reader_failure([scrape_error])
         await run_in_threadpool(
             bookmark_enrichment_service.record_stage,
             bookmark_id,
@@ -171,11 +164,8 @@ async def cleanup_reader_content(
 
     content = bm["scraped_content"]
     if not content:
-        scrape_result = await scraper_service.extract_content(bm["url"])
+        scrape_result = await scraper_service.extract_readable(bm["url"])
         content = scrape_result.get("content", "")
-        if not content:
-            rendered = await scraper_service.extract_rendered_content(bm["url"])
-            content = rendered.get("content", "")
         if content:
             await run_in_threadpool(_store_reader_text, db, bookmark_id, content)
             bookmark_enrichment_service.schedule_index(bookmark_id, content)

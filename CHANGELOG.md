@@ -7,6 +7,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- Pages that answer with a paywall, login, ad-blocker or bot-check notice no longer count as read. Gyrus keeps the notice out of the library, search and the AI, shows the Captured status in orange, and the AI says that the page text is not available. Notices that earlier versions stored are released once at startup and fetched again.
+- When a page sends no text or such a notice, Gyrus tries once more with its built-in Chromium. Imports and restores stay on plain HTTP, so they do not start a browser for every bookmark.
+
 ## [1.6.0] – 2026-12-08
 
 ### Added

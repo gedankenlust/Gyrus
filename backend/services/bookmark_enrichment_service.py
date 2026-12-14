@@ -4,11 +4,18 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime, timezone
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database import SessionLocal
 from models.bookmark import Bookmark
-from services import ai_policy, bookmark_service, metadata_service, visual_snapshot_service
+from services import (
+    ai_policy,
+    bookmark_service,
+    metadata_service,
+    reader_quality,
+    visual_snapshot_service,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -158,11 +165,25 @@ def _store_reader_text(bookmark_id: str, content: str) -> bool:
         db.close()
 
 
-def schedule_enrichment(bookmark_id: str, *, include_design_snapshot: bool = False) -> None:
-    """Queue enrichment from request workers without blocking the response."""
+def schedule_enrichment(
+    bookmark_id: str,
+    *,
+    include_design_snapshot: bool = False,
+    render_reader: bool = True,
+) -> None:
+    """Queue enrichment from request workers without blocking the response.
+
+    `render_reader=False` keeps bulk work (imports, restores) to plain HTTP:
+    one Chromium at a time for hundreds of app-shell pages would hold up the
+    whole queue. Opening such a page in Reader still renders it.
+    """
     from services import background
 
-    background.schedule(enrich_bookmark(bookmark_id, include_design_snapshot=include_design_snapshot))
+    background.schedule(enrich_bookmark(
+        bookmark_id,
+        include_design_snapshot=include_design_snapshot,
+        render_reader=render_reader,
+    ))
 
 
 def schedule_index(bookmark_id: str, content: str) -> None:
@@ -195,7 +216,12 @@ async def index_bookmark(bookmark_id: str, content: str) -> None:
             _index_active_ids.discard(bookmark_id)
 
 
-async def enrich_bookmark(bookmark_id: str, *, include_design_snapshot: bool = False) -> None:
+async def enrich_bookmark(
+    bookmark_id: str,
+    *,
+    include_design_snapshot: bool = False,
+    render_reader: bool = True,
+) -> None:
     """Enrich one bookmark once, persisting every stage transition."""
     async with _active_lock:
         if bookmark_id in _active_ids:
@@ -237,7 +263,11 @@ async def enrich_bookmark(bookmark_id: str, *, include_design_snapshot: bool = F
                 try:
                     from services.scraper_service import scraper_service
 
-                    scrape_result = await scraper_service.extract_content(url)
+                    # Falls back to Chromium only when the site answered with
+                    # no text or a notice, never for unreachable pages.
+                    scrape_result = await scraper_service.extract_readable(
+                        url, render=render_reader
+                    )
                     content = (scrape_result.get("content") or "").strip()
                     if not content:
                         raise ValueError(
@@ -320,6 +350,48 @@ def resume_pending() -> int:
     finally:
         db.close()
 
+    # Resumed work is usually what was left of an import, so it stays on
+    # plain HTTP like the import itself.
     for bookmark_id in ids:
-        schedule_enrichment(bookmark_id)
+        schedule_enrichment(bookmark_id, render_reader=False)
+    return len(ids)
+
+
+def release_stored_notices() -> int:
+    """Drop stored Reader text that is only a paywall, ad-blocker or bot notice.
+
+    Earlier versions kept such notices as the page text, so search and the AI
+    used them and the bookmark looked fully analyzed. Each one goes back to a
+    pending Reader stage; `resume_pending` then fetches it once more, and the
+    stage fails with a clear message if the page still shows the notice.
+    Cheap enough to run on every start: only short texts are looked at, and a
+    released row has no text left to match.
+    """
+    db = SessionLocal()
+    try:
+        # Notices are short; the SQL filter leaves room for whitespace that
+        # notice_kind collapses before it measures.
+        rows = db.query(Bookmark.id, Bookmark.scraped_content).filter(
+            Bookmark.deleted_at.is_(None),
+            Bookmark.scraped_content.is_not(None),
+            func.length(Bookmark.scraped_content) <= reader_quality.MAX_NOTICE_CHARS * 2,
+        ).all()
+        ids = [row.id for row in rows if reader_quality.notice_kind(row.scraped_content)]
+        for chunk in bookmark_service._chunks(ids):
+            db.query(Bookmark).filter(Bookmark.id.in_(chunk)).update(
+                {
+                    Bookmark.scraped_content: None,
+                    Bookmark.reader_status: "pending",
+                    Bookmark.index_status: "not_requested",
+                    Bookmark.analysis_error: None,
+                    Bookmark.analysis_updated_at: _now(),
+                },
+                synchronize_session=False,
+            )
+        db.commit()
+    finally:
+        db.close()
+    if ids:
+        # Their vectors were computed from the notice.
+        bookmark_service._drop_vectors(ids)
     return len(ids)

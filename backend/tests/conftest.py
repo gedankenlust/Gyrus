@@ -35,6 +35,20 @@ def isolated_brain_root():
     brain_sync_service.update_config(str(DATA_DIR / "brain"), False)
 
 
+@pytest.fixture(autouse=True)
+def no_rendered_reader(monkeypatch):
+    """Reader extraction may fall back to Chromium. Tests stub the page fetch,
+    so that fallback must not open a real browser and reach the network;
+    tests of the fallback patch this method themselves."""
+    from unittest.mock import AsyncMock
+    from services.scraper_service import scraper_service
+    monkeypatch.setattr(
+        scraper_service,
+        "extract_rendered_content",
+        AsyncMock(return_value={"content": "", "error": None}),
+    )
+
+
 @asynccontextmanager
 async def _no_op_lifespan(app):
     yield

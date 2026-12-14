@@ -30,5 +30,5 @@ async def import_html(
     from services import bookmark_enrichment_service
     # Scheduled from the loop thread, as before: queuing is cheap.
     for bookmark_id in imported_ids:
-        bookmark_enrichment_service.schedule_enrichment(bookmark_id)
+        bookmark_enrichment_service.schedule_enrichment(bookmark_id, render_reader=False)
     return {"status": "ok", **stats}

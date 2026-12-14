@@ -151,9 +151,22 @@ struct BookmarkTableView: View {
             "\(settings.localized("Design")): \(localizedStage(analysis.design))",
         ].joined(separator: " · ")
         if let error = analysis.lastError, !error.isEmpty {
-            return "\(detail)\n\(error)"
+            return "\(detail)\n\(localizedAnalysisError(error))"
         }
         return detail
+    }
+
+    /// The backend reports stage errors in English. The page notices are the
+    /// ones people need to understand, so they read in the app language.
+    private func localizedAnalysisError(_ error: String) -> String {
+        let settings = AppSettings.shared
+        if error.contains("The page shows a paywall, login or ad-blocker notice instead of its text.") {
+            return settings.localized("The page shows a paywall, login or ad-blocker notice instead of its text.")
+        }
+        if error.contains("The page shows a bot check instead of its text.") {
+            return settings.localized("The page shows a bot check instead of its text.")
+        }
+        return error
     }
 
     private func localizedStage(_ value: String) -> String {

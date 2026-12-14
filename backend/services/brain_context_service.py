@@ -14,7 +14,7 @@ from urllib.parse import quote
 from sqlalchemy.orm import Session
 
 from services.brain_sync_service import brain_sync_service
-from services import visual_snapshot_service
+from services import reader_quality, visual_snapshot_service
 from services.site_structure_service import site_structure_service
 
 logger = logging.getLogger(__name__)
@@ -186,6 +186,9 @@ def _load_context_sources(db: Session, bookmark) -> dict:
         cached = full_text.split(SCRAPED_HEADER, 1)[1].split("\n## ")[0].strip()
         if SCRAPE_MARKER in cached and _scrape_source_marker(bookmark.url) in cached:
             context = cached.replace(SCRAPE_MARKER, "").replace(_scrape_source_marker(bookmark.url), "").strip()
+            # An older mirror may still hold a paywall or ad-blocker notice.
+            if reader_quality.notice_kind(context):
+                context = ""
     return {
         "file_path": file_path,
         "context": context,
@@ -213,7 +216,7 @@ async def prepare_context(db: Session, bookmark, prompt: str | None = None) -> s
     if needs_scrape:
         from services.scraper_service import scraper_service
 
-        scrape_result = await scraper_service.extract_content(url)
+        scrape_result = await scraper_service.extract_readable(url)
         content = scrape_result.get("content", "")
         if content:
             context = content
@@ -226,6 +229,13 @@ async def prepare_context(db: Session, bookmark, prompt: str | None = None) -> s
             )
         elif not context:
             context = f"Title: {sources['title']}\nDescription: {sources['description']}\nURL: {url}"
+            if scrape_result.get("notice"):
+                # Tell the model why only these fields are here, so it says so
+                # instead of guessing at the page.
+                context += (
+                    "\nPage text: not available. "
+                    f"{reader_quality.notice_message(scrape_result['notice'])}"
+                )
 
     context = context.replace(SCRAPE_MARKER, "").strip()
     if len(context) > MAX_CONTEXT_CHARS:
